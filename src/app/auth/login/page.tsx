@@ -1,3 +1,5 @@
+import { AuthForm } from "@/components/auth/auth-form";
+
 export default function LoginPage() {
-  return null;
+  return <AuthForm mode="login" />;
 }

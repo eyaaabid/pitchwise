@@ -1,8 +1,11 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { buttonClass } from "@/components/workspace-ui";
 import type { WorkspaceView } from "@/features/workspace/types";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 const navigation: ReadonlyArray<{ label: WorkspaceView; icon: IconName }> = [
   { label: "Home", icon: "home" },
@@ -21,6 +24,60 @@ export function WorkspaceHeader({
   onNavigate: (view: WorkspaceView) => void;
   onLanguageChange: (language: string) => void;
 }) {
+  const router = useRouter();
+  const [accountEmail, setAccountEmail] = useState("Your account");
+  const [authError, setAuthError] = useState("");
+  const [signingOut, setSigningOut] = useState(false);
+
+  useEffect(() => {
+    const supabase = createSupabaseBrowserClient();
+    let active = true;
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setAccountEmail(session?.user.email ?? "Your account");
+    });
+
+    void supabase.auth
+      .getUser()
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          setAuthError(error.message);
+          return;
+        }
+        setAccountEmail(data.user?.email ?? "Your account");
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setAuthError(
+          error instanceof Error ? error.message : "Could not load account.",
+        );
+      });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  const signOut = async () => {
+    setAuthError("");
+    setSigningOut(true);
+    try {
+      const { error } = await createSupabaseBrowserClient().auth.signOut();
+      if (error) throw error;
+      router.replace("/auth/login");
+      router.refresh();
+    } catch (error) {
+      setAuthError(
+        error instanceof Error ? error.message : "Sign out could not be completed.",
+      );
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
   return (
     <header className="sticky top-0 z-30 border-b border-[#e5e5ef] bg-white/95 backdrop-blur-xl">
       <div className="mx-auto flex min-h-[88px] max-w-[1208px] flex-wrap items-center justify-between gap-3 px-6">
@@ -77,11 +134,28 @@ export function WorkspaceHeader({
             <option>العربية</option>
           </select>
           <span className="h-6 w-px bg-[#e0e0ed]" />
-          <span className="hidden text-sm sm:block">Alex Morgan</span>
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#eeeaff] text-xs font-semibold">
-            AM
+          <span className="hidden max-w-48 truncate text-sm sm:block">
+            {accountEmail}
           </span>
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#eeeaff] text-xs font-semibold">
+            {accountEmail === "Your account"
+              ? "PW"
+              : accountEmail.slice(0, 2).toUpperCase()}
+          </span>
+          <button
+            type="button"
+            onClick={signOut}
+            disabled={signingOut}
+            className={`${buttonClass} min-h-9 px-2 text-xs text-[#6250e8]`}
+          >
+            {signingOut ? "Signing out…" : "Sign out"}
+          </button>
         </div>
+        {authError && (
+          <p role="alert" className="w-full pb-3 text-end text-sm text-[#a33c2f]">
+            {authError}
+          </p>
+        )}
       </div>
     </header>
   );
