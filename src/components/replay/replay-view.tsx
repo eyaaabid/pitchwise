@@ -1,0 +1,159 @@
+"use client";
+
+import { Icon } from "@/components/ui/icon";
+import {
+  cardClass,
+  PageHeading,
+  primaryButtonClass,
+  secondaryButtonClass,
+} from "@/components/workspace-ui";
+import { formatClock, replayMoments, sessions } from "@/features/workspace/data";
+import type { ScenarioName } from "@/features/workspace/types";
+
+export function ReplayView({
+  scenario,
+  playhead,
+  playing,
+  onPlayheadChange,
+  onPlayingChange,
+  onStart,
+  onNotice,
+}: {
+  scenario: ScenarioName;
+  playhead: number;
+  playing: boolean;
+  onPlayheadChange: (time: number) => void;
+  onPlayingChange: () => void;
+  onStart: (scenario: ScenarioName) => void;
+  onNotice: (message: string) => void;
+}) {
+  const shareSummary = async () => {
+    const text = `Pitchwise practice report: Clarity ${sessions[0].clarity}/100, pace ${sessions[0].pace} wpm, ${sessions[0].fillers} filler words.`;
+
+    if (!navigator.clipboard) {
+      onNotice(text);
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(text);
+      onNotice("Sample summary copied. Paste it to share with your mentor.");
+    } catch {
+      onNotice(text);
+    }
+  };
+
+  return (
+    <>
+      <PageHeading
+        eyebrow="REFLECT. RESET. REPEAT."
+        title="A little clearer every time."
+        description={`${scenario} · Two Sum · 32 minute sample report`}
+      >
+        <button className={secondaryButtonClass} onClick={shareSummary}>
+          Share with mentor
+          <Icon name="arrow" />
+        </button>
+        <button
+          className={primaryButtonClass}
+          onClick={() => onStart(scenario)}
+        >
+          Practice again
+          <Icon name="arrow" />
+        </button>
+      </PageHeading>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          ["Clarity", `${sessions[0].clarity}`, "/ 100", "Clear thinking, clearly spoken"],
+          ["Trade-offs", "74", "/ 100", "Make the alternatives visible"],
+          ["Pace", `${sessions[0].pace}`, "wpm", "A comfortable conversational pace"],
+          ["Filler words", `${sessions[0].fillers}`, "words", "Down from 12 last session"],
+        ].map(([label, value, unit, detail]) => (
+          <div key={label} className={`${cardClass} p-6`}>
+            <p className="text-sm text-[#666779]">{label}</p>
+            <p className="my-3 font-heading text-4xl text-[#6250e8]">
+              {value}
+              <span className="font-sans text-sm text-[#666779]"> {unit}</span>
+            </p>
+            <p className="text-xs text-[#666779]">{detail}</p>
+          </div>
+        ))}
+      </div>
+
+      <section className={`${cardClass} my-6 p-6`}>
+        <div className="flex items-center justify-between">
+          <h2 className="font-heading text-xl">Your session, at a glance</h2>
+          <span className="font-mono text-sm">
+            {formatClock(playhead)} / 32:00
+          </span>
+        </div>
+        <div className="mt-6 flex items-center gap-4">
+          <button
+            aria-label={playing ? "Pause replay" : "Play replay"}
+            onClick={onPlayingChange}
+            className={`${primaryButtonClass} w-11 px-0`}
+          >
+            {playing ? "Ⅱ" : <Icon name="play" />}
+          </button>
+          <div className="relative flex-1">
+            <div className="flex h-10 overflow-hidden rounded-lg bg-[#e5e0fa]">
+              {[16, 8, 20, 5, 14, 10, 18, 9].map((width, index) => (
+                <div
+                  key={index}
+                  className={`border-e-2 border-white ${
+                    index === 1 || index === 5
+                      ? "bg-[#edc18c]"
+                      : "bg-[#9584ed]"
+                  }`}
+                  style={{ width: `${width}%` }}
+                />
+              ))}
+            </div>
+            <input
+              aria-label="Session timeline playhead"
+              type="range"
+              min="0"
+              max="1920"
+              value={playhead}
+              onChange={(event) =>
+                onPlayheadChange(Number(event.target.value))
+              }
+              className="absolute inset-0 h-11 w-full cursor-pointer accent-[#6250e8]"
+            />
+          </div>
+        </div>
+        <div className="mt-4 flex gap-5 text-xs text-[#666779]">
+          <span>● Speaking</span>
+          <span className="text-[#8a4308]">● Silent stretches</span>
+          <span>Scrub to explore your session</span>
+        </div>
+      </section>
+
+      <h2 className="mb-4 font-heading text-2xl">Moments to review</h2>
+      <div className="space-y-3">
+        {replayMoments.map((moment) => (
+          <button
+            onClick={() => onPlayheadChange(moment.time)}
+            key={moment.time}
+            className={`${cardClass} flex min-h-11 w-full items-start gap-5 p-5 text-start transition-colors focus-visible:ring-2 focus-visible:ring-violet-600 ${
+              playhead === moment.time
+                ? "border-[#6250e8] bg-[#f3f0ff]"
+                : "hover:bg-[#faf9ff]"
+            }`}
+          >
+            <span className="rounded-md bg-[#ebe7ff] px-2 py-1 font-mono text-sm text-[#6250e8]">
+              {formatClock(moment.time)}
+            </span>
+            <div className="flex-1">
+              <h3 className="text-sm font-semibold">{moment.title}</h3>
+              <p className="mt-1 text-sm text-[#666779]">{moment.detail}</p>
+              <p className="mt-2 text-sm text-[#6250e8]">{moment.tip}</p>
+            </div>
+            <Icon name="play" />
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}

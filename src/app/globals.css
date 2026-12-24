@@ -1,12 +1,11 @@
 @import "tailwindcss";
 
 :root {
-  /* Replace these with the exact values from the Figma design */
-  --background: #fafafa;
-  --foreground: #18181b;
-  --muted: #71717a;
+  --background: #f7f7fc;
+  --foreground: #202131;
+  --muted: #666779;
   --surface: #ffffff;
-  --border: #e4e4e7;
+  --border: #e5e5ef;
   --accent: #6250e8;
   --accent-foreground: #ffffff;
 }
@@ -23,4 +22,33 @@
   --font-sans: var(--font-inter), system-ui, sans-serif;
   --font-heading: var(--font-dm-sans), system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+}
+
+@keyframes wave {
+  0%,
+  100% {
+    transform: scaleY(0.55);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(0.94);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes reveal {
+  from {
+    transform: translateY(5px);
+  }
+  to {
+    transform: translateY(0);
+  }
 }
