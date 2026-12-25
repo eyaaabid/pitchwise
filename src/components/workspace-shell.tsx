@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { WorkspaceHeader } from "@/components/layout/workspace-header";
 import { HomeView } from "@/components/home/home-view";
 import { PeerRoomView } from "@/components/peer/peer-room-view";
@@ -8,6 +8,10 @@ import { ProgressView } from "@/components/progress/progress-view";
 import { ReplayView } from "@/components/replay/replay-view";
 import { LiveSessionView } from "@/components/session/live-session-view";
 import { starterCode } from "@/features/workspace/data";
+import {
+  createdPracticeSessionSchema,
+  createdSessionMessageSchema,
+} from "@/features/workspace/schemas";
 import type {
   Intensity,
   ScenarioName,
@@ -33,6 +37,19 @@ function getServerPracticeStatus() {
   return false;
 }
 
+function getApiError(payload: unknown, fallback: string) {
+  if (
+    typeof payload === "object" &&
+    payload !== null &&
+    "error" in payload &&
+    typeof payload.error === "string"
+  ) {
+    return payload.error;
+  }
+
+  return fallback;
+}
+
 export function WorkspaceShell() {
   const [view, setView] = useState<WorkspaceView>("Home");
   const [language, setLanguage] = useState("English");
@@ -54,6 +71,9 @@ export function WorkspaceShell() {
   const [role, setRole] = useState<"Candidate" | "Interviewer">("Candidate");
   const [ratings, setRatings] = useState([3, 4, 3, 4]);
   const [notice, setNotice] = useState("");
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const sessionRequestInFlight = useRef(false);
+  const messageRequestInFlight = useRef(false);
 
   useEffect(() => {
     if (view !== "Live session" || muted) return;
@@ -83,30 +103,116 @@ export function WorkspaceShell() {
     return () => window.clearTimeout(timeout);
   }, [notice]);
 
-  const startSession = (nextScenario: ScenarioName) => {
-    setScenario(nextScenario);
-    setElapsed(0);
-    setHabit(false);
-    setMessages([]);
-    setView("Live session");
-  };
+  const startSession = async (nextScenario: ScenarioName) => {
+    if (sessionRequestInFlight.current) return;
+    sessionRequestInFlight.current = true;
+    setNotice("Starting your practice session...");
 
-  const finishSession = () => {
-    setView("Replay");
     try {
-      localStorage.setItem("pitchwise-practiced", "yes");
-      window.dispatchEvent(new Event(practiceStatusEvent));
-    } catch {
-      setNotice("Session ended, but practice status could not be saved.");
+      const response = await fetch("/api/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scenario: nextScenario, language, intensity }),
+      });
+      const payload: unknown = await response.json();
+
+      if (!response.ok) {
+        setNotice(getApiError(payload, "Could not start the practice session."));
+        return;
+      }
+
+      const parsed = createdPracticeSessionSchema.safeParse(payload);
+      if (!parsed.success) {
+        throw new Error("The create-session response was invalid.");
+      }
+
+      setSessionId(parsed.data.session.id);
+      setScenario(nextScenario);
+      setElapsed(0);
+      setHabit(false);
+      setMessages([]);
+      setNotice("");
+      setView("Live session");
+    } catch (error) {
+      console.error("Could not start practice session.", error);
+      setNotice("Could not start the practice session. Please try again.");
+    } finally {
+      sessionRequestInFlight.current = false;
     }
   };
 
-  const sendResponse = () => {
+  const finishSession = async () => {
+    if (!sessionId || sessionRequestInFlight.current) return;
+    sessionRequestInFlight.current = true;
+    setNotice("Saving your practice session...");
+
+    try {
+      const response = await fetch(`/api/sessions/${sessionId}`, {
+        method: "PATCH",
+      });
+      const payload: unknown = await response.json();
+
+      if (!response.ok) {
+        setNotice(getApiError(payload, "Could not save the practice session."));
+        return;
+      }
+
+      setView("Replay");
+      setSessionId(null);
+      try {
+        localStorage.setItem("pitchwise-practiced", "yes");
+        window.dispatchEvent(new Event(practiceStatusEvent));
+        setNotice("");
+      } catch {
+        setNotice("Session saved, but practice status could not be saved on this device.");
+      }
+    } catch (error) {
+      console.error("Could not complete practice session.", error);
+      setNotice("Could not save the practice session. Please try again.");
+    } finally {
+      sessionRequestInFlight.current = false;
+    }
+  };
+
+  const sendResponse = async () => {
     const response = speech.trim();
     if (!response) return;
-    setMessages((current) => [...current, response]);
-    if (/complex|O\(|linear|space|time/i.test(response)) setHabit(true);
-    setSpeech("");
+    if (!sessionId) {
+      setNotice("This practice session is unavailable. Please start a new one.");
+      return;
+    }
+    if (messageRequestInFlight.current) return;
+    messageRequestInFlight.current = true;
+    setNotice("Saving your response...");
+
+    try {
+      const result = await fetch(`/api/sessions/${sessionId}/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: response }),
+      });
+      const payload: unknown = await result.json();
+
+      if (!result.ok) {
+        setNotice(getApiError(payload, "Could not save your response."));
+        return;
+      }
+
+      const parsed = createdSessionMessageSchema.safeParse(payload);
+      if (!parsed.success) {
+        throw new Error("The create-message response was invalid.");
+      }
+
+      setMessages((current) => [...current, parsed.data.message.content]);
+      setSpeech((current) => (current === response ? "" : current));
+      if (/complex|O\(|linear|space|time/i.test(response)) setHabit(true);
+      setNotice("");
+    } catch (error) {
+      console.error("Could not save practice session message.", error);
+      setNotice("Could not save your response. Please try again.");
+    } finally {
+      messageRequestInFlight.current = false;
+    }
   };
 
   const saveFeedback = () => {
