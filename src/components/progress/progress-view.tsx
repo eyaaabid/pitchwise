@@ -9,7 +9,8 @@ import {
   buttonClass,
   TrendChart,
 } from "@/components/workspace-ui";
-import { sessions } from "@/features/workspace/data";
+import { sessions as sampleSessions } from "@/features/workspace/data";
+import type { PracticeSession } from "@/features/workspace/schemas";
 import type { ScenarioName, SessionMetric } from "@/features/workspace/types";
 
 const metrics: ReadonlyArray<{
@@ -23,11 +24,15 @@ const metrics: ReadonlyArray<{
 ];
 
 export function ProgressView({
+  sessions,
+  sessionsLoading,
   onStart,
   onReplay,
 }: {
+  sessions: PracticeSession[];
+  sessionsLoading: boolean;
   onStart: (scenario: ScenarioName) => void;
-  onReplay: (scenario: ScenarioName) => void;
+  onReplay: (session: PracticeSession) => void;
 }) {
   return (
     <>
@@ -50,11 +55,11 @@ export function ProgressView({
           <section key={key} className={`${cardClass} min-w-0 p-5`}>
             <p className="text-sm text-[#666779]">{label}</p>
             <p className="mt-2 font-heading text-3xl">
-              {sessions[0][key]}
+              {sampleSessions[0][key]}
               <span className="font-sans text-xs text-[#666779]"> {unit}</span>
             </p>
             <TrendChart
-              values={sessions
+              values={sampleSessions
                 .slice()
                 .reverse()
                 .map((session) => session[key])}
@@ -98,7 +103,7 @@ export function ProgressView({
         <table className="w-full min-w-[650px] text-start text-sm">
           <thead className="bg-[#fafaff] text-[#666779]">
             <tr>
-              {["Session", "Clarity", "Pace", "Filler words", ""].map(
+              {["Session", "Started", "Status", ""].map(
                 (heading) => (
                   <th
                     className="p-5 text-start font-medium"
@@ -112,29 +117,39 @@ export function ProgressView({
           </thead>
           <tbody>
             {sessions.map((session) => (
-              <tr className="border-t border-[#ededf5]" key={session.date}>
+              <tr className="border-t border-[#ededf5]" key={session.id}>
+                <td className="p-5 font-medium">{session.scenario}</td>
                 <td className="p-5">
-                  <p className="font-medium">{session.name}</p>
-                  <p className="mt-1 text-xs text-[#666779]">
-                    {session.date} · {session.duration}
-                  </p>
+                  {new Date(session.started_at).toLocaleString()}
                 </td>
-                <td className="p-5 text-[#6250e8]">
-                  {session.clarity}/100
+                <td className="p-5 capitalize">
+                  {session.status.replace("_", " ")}
                 </td>
-                <td className="p-5">{session.pace} wpm</td>
-                <td className="p-5">{session.fillers}</td>
                 <td className="p-5">
                   <button
-                    onClick={() => onReplay(session.name)}
+                    onClick={() => onReplay(session)}
                     className={`${buttonClass} text-[#6250e8]`}
                   >
-                    Replay
+                    View transcript
                     <Icon name="arrow" className="h-4 w-4" />
                   </button>
                 </td>
               </tr>
             ))}
+            {!sessionsLoading && sessions.length === 0 && (
+              <tr>
+                <td colSpan={4} className="p-6 text-center text-[#666779]">
+                  No practice sessions yet. Your completed sessions will appear here.
+                </td>
+              </tr>
+            )}
+            {sessionsLoading && (
+              <tr>
+                <td colSpan={4} className="p-6 text-center text-[#666779]">
+                  Loading your sessions...
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

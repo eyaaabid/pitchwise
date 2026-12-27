@@ -17,6 +17,38 @@ export const createdPracticeSessionSchema = z.object({
   }),
 });
 
+export const practiceSessionSchema = z.object({
+  id: z.uuid(),
+  scenario: z.enum(scenarioNames),
+  language: z.enum(interfaceLanguages),
+  intensity: z.enum(intensities),
+  status: z.enum(["in_progress", "completed"]),
+  started_at: z.string(),
+  completed_at: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+export const practiceSessionsResponseSchema = z.object({
+  sessions: z.array(practiceSessionSchema),
+});
+
+export const sessionMessageSchema = z.object({
+  id: z.uuid(),
+  session_id: z.uuid(),
+  role: z.enum(["candidate", "interviewer"]),
+  content: z.string(),
+  created_at: z.string(),
+});
+
+export const sessionMessagesResponseSchema = z.object({
+  messages: z.array(sessionMessageSchema),
+});
+
+export const updatedPracticeSessionSchema = z.object({
+  session: practiceSessionSchema,
+});
+
 export const practiceSessionIdSchema = z.string().uuid();
 
 export const createSessionMessageSchema = z.object({
@@ -29,3 +61,6 @@ export const createdSessionMessageSchema = z.object({
     content: z.string(),
   }),
 });
+
+export type PracticeSession = z.infer<typeof practiceSessionSchema>;
+export type SessionMessage = z.infer<typeof sessionMessageSchema>;

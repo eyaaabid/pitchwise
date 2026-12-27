@@ -11,6 +11,13 @@ import { starterCode } from "@/features/workspace/data";
 import {
   createdPracticeSessionSchema,
   createdSessionMessageSchema,
+  practiceSessionsResponseSchema,
+  sessionMessagesResponseSchema,
+  updatedPracticeSessionSchema,
+} from "@/features/workspace/schemas";
+import type {
+  PracticeSession,
+  SessionMessage,
 } from "@/features/workspace/schemas";
 import type {
   Intensity,
@@ -72,6 +79,11 @@ export function WorkspaceShell() {
   const [ratings, setRatings] = useState([3, 4, 3, 4]);
   const [notice, setNotice] = useState("");
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [practiceSessions, setPracticeSessions] = useState<PracticeSession[]>([]);
+  const [practiceSessionsLoading, setPracticeSessionsLoading] = useState(false);
+  const [replaySession, setReplaySession] = useState<PracticeSession | null>(null);
+  const [replayMessages, setReplayMessages] = useState<SessionMessage[]>([]);
+  const [replayMessagesLoading, setReplayMessagesLoading] = useState(false);
   const sessionRequestInFlight = useRef(false);
   const messageRequestInFlight = useRef(false);
 
@@ -102,6 +114,74 @@ export function WorkspaceShell() {
     const timeout = window.setTimeout(() => setNotice(""), 4500);
     return () => window.clearTimeout(timeout);
   }, [notice]);
+
+  useEffect(() => {
+    if (view !== "Progress") return;
+    let active = true;
+
+    const loadPracticeSessions = async () => {
+      try {
+        const response = await fetch("/api/sessions");
+        const payload: unknown = await response.json();
+        if (!response.ok) {
+          throw new Error(
+            getApiError(payload, "Could not load practice sessions."),
+          );
+        }
+
+        const parsed = practiceSessionsResponseSchema.safeParse(payload);
+        if (!parsed.success) {
+          throw new Error("The practice sessions response was invalid.");
+        }
+        if (active) setPracticeSessions(parsed.data.sessions);
+      } catch (error) {
+        console.error("Could not load practice sessions.", error);
+        if (active) {
+          setNotice(
+            error instanceof Error
+              ? error.message
+              : "Could not load practice sessions.",
+          );
+        }
+      } finally {
+        if (active) setPracticeSessionsLoading(false);
+      }
+    };
+
+    void loadPracticeSessions();
+    return () => {
+      active = false;
+    };
+  }, [view]);
+
+  const loadReplayMessages = async (id: string) => {
+    setReplayMessagesLoading(true);
+    try {
+      const response = await fetch(`/api/sessions/${id}/messages`);
+      const payload: unknown = await response.json();
+      if (!response.ok) {
+        throw new Error(
+          getApiError(payload, "Could not load practice session messages."),
+        );
+      }
+
+      const parsed = sessionMessagesResponseSchema.safeParse(payload);
+      if (!parsed.success) {
+        throw new Error("The practice session messages response was invalid.");
+      }
+      setReplayMessages(parsed.data.messages);
+      setNotice("");
+    } catch (error) {
+      console.error("Could not load practice session messages.", error);
+      setNotice(
+        error instanceof Error
+          ? error.message
+          : "Could not load practice session messages.",
+      );
+    } finally {
+      setReplayMessagesLoading(false);
+    }
+  };
 
   const startSession = async (nextScenario: ScenarioName) => {
     if (sessionRequestInFlight.current) return;
@@ -157,6 +237,13 @@ export function WorkspaceShell() {
         return;
       }
 
+      const parsed = updatedPracticeSessionSchema.safeParse(payload);
+      if (!parsed.success) {
+        throw new Error("The complete-session response was invalid.");
+      }
+
+      setReplaySession(parsed.data.session);
+      setReplayMessages([]);
       setView("Replay");
       setSessionId(null);
       try {
@@ -166,6 +253,7 @@ export function WorkspaceShell() {
       } catch {
         setNotice("Session saved, but practice status could not be saved on this device.");
       }
+      await loadReplayMessages(parsed.data.session.id);
     } catch (error) {
       console.error("Could not complete practice session.", error);
       setNotice("Could not save the practice session. Please try again.");
@@ -224,10 +312,19 @@ export function WorkspaceShell() {
     }
   };
 
-  const selectReplay = (nextScenario: ScenarioName) => {
-    setScenario(nextScenario);
+  const selectReplay = async (nextSession: PracticeSession) => {
+    setScenario(nextSession.scenario);
+    setReplaySession(nextSession);
+    setReplayMessages([]);
     setView("Replay");
-    setNotice("Showing the interactive sample replay for this scenario.");
+    await loadReplayMessages(nextSession.id);
+  };
+
+  const navigateToView = (nextView: WorkspaceView) => {
+    if (nextView === "Progress" && view !== "Progress") {
+      setPracticeSessionsLoading(true);
+    }
+    setView(nextView);
   };
 
   return (
@@ -238,7 +335,7 @@ export function WorkspaceShell() {
       <WorkspaceHeader
         view={view}
         language={language}
-        onNavigate={setView}
+        onNavigate={navigateToView}
         onLanguageChange={setLanguage}
       />
       <main className="mx-auto max-w-[1208px] px-6 pb-10">
@@ -274,6 +371,9 @@ export function WorkspaceShell() {
         {view === "Replay" && (
           <ReplayView
             scenario={scenario}
+            session={replaySession}
+            messages={replayMessages}
+            messagesLoading={replayMessagesLoading}
             playhead={playhead}
             playing={playing}
             onPlayheadChange={setPlayhead}
@@ -283,7 +383,12 @@ export function WorkspaceShell() {
           />
         )}
         {view === "Progress" && (
-          <ProgressView onStart={startSession} onReplay={selectReplay} />
+          <ProgressView
+            sessions={practiceSessions}
+            sessionsLoading={practiceSessionsLoading}
+            onStart={startSession}
+            onReplay={selectReplay}
+          />
         )}
         {view === "Peer room" && (
           <PeerRoomView

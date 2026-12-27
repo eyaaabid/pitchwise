@@ -8,10 +8,17 @@ import {
   secondaryButtonClass,
 } from "@/components/workspace-ui";
 import { formatClock, replayMoments, sessions } from "@/features/workspace/data";
+import type {
+  PracticeSession,
+  SessionMessage,
+} from "@/features/workspace/schemas";
 import type { ScenarioName } from "@/features/workspace/types";
 
 export function ReplayView({
   scenario,
+  session,
+  messages,
+  messagesLoading,
   playhead,
   playing,
   onPlayheadChange,
@@ -20,6 +27,9 @@ export function ReplayView({
   onNotice,
 }: {
   scenario: ScenarioName;
+  session: PracticeSession | null;
+  messages: SessionMessage[];
+  messagesLoading: boolean;
   playhead: number;
   playing: boolean;
   onPlayheadChange: (time: number) => void;
@@ -28,7 +38,14 @@ export function ReplayView({
   onNotice: (message: string) => void;
 }) {
   const shareSummary = async () => {
-    const text = `Pitchwise practice report: Clarity ${sessions[0].clarity}/100, pace ${sessions[0].pace} wpm, ${sessions[0].fillers} filler words.`;
+    const text = session
+      ? `Pitchwise practice transcript: ${session.scenario}\n\n${messages
+          .map(
+            (message) =>
+              `${message.role === "interviewer" ? "Interviewer" : "You"}: ${message.content}`,
+          )
+          .join("\n\n")}`
+      : `Pitchwise practice report: Clarity ${sessions[0].clarity}/100, pace ${sessions[0].pace} wpm, ${sessions[0].fillers} filler words.`;
 
     if (!navigator.clipboard) {
       onNotice(text);
@@ -37,7 +54,11 @@ export function ReplayView({
 
     try {
       await navigator.clipboard.writeText(text);
-      onNotice("Sample summary copied. Paste it to share with your mentor.");
+      onNotice(
+        session
+          ? "Session transcript copied. Paste it to share with your mentor."
+          : "Sample summary copied. Paste it to share with your mentor.",
+      );
     } catch {
       onNotice(text);
     }
@@ -47,8 +68,12 @@ export function ReplayView({
     <>
       <PageHeading
         eyebrow="REFLECT. RESET. REPEAT."
-        title="A little clearer every time."
-        description={`${scenario} · Two Sum · 32 minute sample report`}
+        title={session ? "Your session replay." : "A little clearer every time."}
+        description={
+          session
+            ? `${session.scenario} · ${new Date(session.started_at).toLocaleString()}`
+            : `${scenario} · Two Sum · 32 minute sample report`
+        }
       >
         <button className={secondaryButtonClass} onClick={shareSummary}>
           Share with mentor
@@ -63,6 +88,44 @@ export function ReplayView({
         </button>
       </PageHeading>
 
+      {session ? (
+        <section className={`${cardClass} p-6`}>
+          <h2 className="font-heading text-xl">Conversation transcript</h2>
+          {messagesLoading ? (
+            <p className="mt-5 text-sm text-[#666779]">
+              Loading your conversation...
+            </p>
+          ) : messages.length === 0 ? (
+            <p className="mt-5 text-sm text-[#666779]">
+              No messages were saved in this session.
+            </p>
+          ) : (
+            <ol className="mt-5 space-y-4">
+              {messages.map((message) => (
+                <li
+                  key={message.id}
+                  className={`rounded-xl p-4 text-sm leading-6 ${
+                    message.role === "interviewer"
+                      ? "bg-[#eeebff]"
+                      : "bg-[#f4f4fa]"
+                  }`}
+                >
+                  <div className="mb-1 flex items-center justify-between gap-3 text-xs font-semibold text-[#666779]">
+                    <span>
+                      {message.role === "interviewer" ? "INTERVIEWER" : "YOU"}
+                    </span>
+                    <time dateTime={message.created_at}>
+                      {new Date(message.created_at).toLocaleTimeString()}
+                    </time>
+                  </div>
+                  <p className="whitespace-pre-wrap">{message.content}</p>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      ) : (
+        <>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
           ["Clarity", `${sessions[0].clarity}`, "/ 100", "Clear thinking, clearly spoken"],
@@ -154,6 +217,8 @@ export function ReplayView({
           </button>
         ))}
       </div>
+        </>
+      )}
     </>
   );
 }
