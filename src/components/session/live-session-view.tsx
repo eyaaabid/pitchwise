@@ -3,6 +3,7 @@
 import { Icon } from "@/components/ui/icon";
 import { CodeEditor, cardClass, secondaryButtonClass, buttonClass, primaryButtonClass, Wave } from "@/components/workspace-ui";
 import { formatClock } from "@/features/workspace/data";
+import type { SessionMessage } from "@/features/workspace/schemas";
 import type { Intensity, ScenarioName } from "@/features/workspace/types";
 
 const questionByScenario: Record<
@@ -36,6 +37,7 @@ export function LiveSessionView({
   elapsed,
   code,
   messages,
+  generatingReply,
   speech,
   habit,
   muted,
@@ -51,7 +53,8 @@ export function LiveSessionView({
   intensity: Intensity;
   elapsed: number;
   code: string;
-  messages: string[];
+  messages: SessionMessage[];
+  generatingReply: boolean;
   speech: string;
   habit: boolean;
   muted: boolean;
@@ -107,37 +110,37 @@ export function LiveSessionView({
                 The conversation
               </h2>
               <span className="text-xs text-[#666779]">
-                Simulated interviewer
+                Groq AI interviewer
               </span>
             </div>
-            <div className="max-h-64 space-y-3 overflow-y-auto">
-              <div className="rounded-xl rounded-ss-none bg-[#eeebff] p-4 text-sm leading-6">
-                <p className="mb-1 text-xs font-semibold text-[#6250e8]">
-                  INTERVIEWER
+            <div
+              aria-live="polite"
+              className="max-h-64 space-y-3 overflow-y-auto"
+            >
+              {messages.length === 0 && (
+                <p className="rounded-xl bg-[#f4f4fa] p-4 text-sm leading-6 text-[#666779]">
+                  Answer the interview question to start the conversation.
                 </p>
-                Take a moment to read the question. What would you like to
-                clarify before we begin?
-              </div>
-              <div className="rounded-xl rounded-se-none bg-[#f4f4fa] p-4 text-sm leading-6">
-                <p className="mb-1 text-xs font-semibold text-[#666779]">
-                  YOU · SAMPLE TRANSCRIPT
-                </p>
-                Can I assume there’s exactly one solution, and that I can’t use
-                the same element twice?
-              </div>
-              {messages.map((message, index) => (
+              )}
+              {messages.map((message) => (
                 <div
-                  key={`${index}-${message}`}
-                  className="rounded-xl bg-[#f4f4fa] p-4 text-sm leading-6"
+                  key={message.id}
+                  className={`rounded-xl p-4 text-sm leading-6 ${
+                    message.role === "interviewer"
+                      ? "rounded-ss-none bg-[#eeebff]"
+                      : "rounded-se-none bg-[#f4f4fa]"
+                  }`}
                 >
-                  {message}
+                  <p className="mb-1 text-xs font-semibold text-[#6250e8]">
+                    {message.role === "interviewer" ? "INTERVIEWER" : "YOU"}
+                  </p>
+                  <p className="whitespace-pre-wrap">{message.content}</p>
                 </div>
               ))}
-              {messages.length > 0 && (
-                <div className="rounded-xl bg-[#eeebff] p-4 text-sm leading-6">
-                  Good. What trade-offs does that approach make, and how would
-                  it scale?
-                </div>
+              {generatingReply && (
+                <p className="rounded-xl bg-[#eeebff] p-4 text-sm text-[#666779]">
+                  Interviewer is thinking…
+                </p>
               )}
             </div>
             <form
@@ -152,9 +155,14 @@ export function LiveSessionView({
                 placeholder="Type a response to rehearse…"
                 value={speech}
                 onChange={(event) => onSpeechChange(event.target.value)}
+                disabled={generatingReply}
                 className="min-h-11 min-w-0 flex-1 rounded-lg border border-[#e0e0ed] px-3 text-sm focus-visible:ring-2 focus-visible:ring-violet-600"
               />
-              <button className={primaryButtonClass} aria-label="Send response">
+              <button
+                className={primaryButtonClass}
+                aria-label="Send response"
+                disabled={generatingReply}
+              >
                 <Icon name="arrow" />
               </button>
             </form>

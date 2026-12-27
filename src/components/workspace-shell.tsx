@@ -10,7 +10,7 @@ import { LiveSessionView } from "@/components/session/live-session-view";
 import { starterCode } from "@/features/workspace/data";
 import {
   createdPracticeSessionSchema,
-  createdSessionMessageSchema,
+  createdSessionTurnSchema,
   practiceSessionsResponseSchema,
   sessionMessagesResponseSchema,
   updatedPracticeSessionSchema,
@@ -66,7 +66,7 @@ export function WorkspaceShell() {
   const [muted, setMuted] = useState(false);
   const [habit, setHabit] = useState(false);
   const [speech, setSpeech] = useState("");
-  const [messages, setMessages] = useState<string[]>([]);
+  const [messages, setMessages] = useState<SessionMessage[]>([]);
   const [code, setCode] = useState(starterCode);
   const completed = useSyncExternalStore(
     subscribeToPracticeStatus,
@@ -84,6 +84,7 @@ export function WorkspaceShell() {
   const [replaySession, setReplaySession] = useState<PracticeSession | null>(null);
   const [replayMessages, setReplayMessages] = useState<SessionMessage[]>([]);
   const [replayMessagesLoading, setReplayMessagesLoading] = useState(false);
+  const [generatingReply, setGeneratingReply] = useState(false);
   const sessionRequestInFlight = useRef(false);
   const messageRequestInFlight = useRef(false);
 
@@ -271,7 +272,8 @@ export function WorkspaceShell() {
     }
     if (messageRequestInFlight.current) return;
     messageRequestInFlight.current = true;
-    setNotice("Saving your response...");
+    setGeneratingReply(true);
+    setNotice("Groq is preparing an interviewer response...");
 
     try {
       const result = await fetch(`/api/sessions/${sessionId}/messages`, {
@@ -286,12 +288,12 @@ export function WorkspaceShell() {
         return;
       }
 
-      const parsed = createdSessionMessageSchema.safeParse(payload);
+      const parsed = createdSessionTurnSchema.safeParse(payload);
       if (!parsed.success) {
-        throw new Error("The create-message response was invalid.");
+        throw new Error("The interviewer response was invalid.");
       }
 
-      setMessages((current) => [...current, parsed.data.message.content]);
+      setMessages((current) => [...current, ...parsed.data.messages]);
       setSpeech((current) => (current === response ? "" : current));
       if (/complex|O\(|linear|space|time/i.test(response)) setHabit(true);
       setNotice("");
@@ -299,6 +301,7 @@ export function WorkspaceShell() {
       console.error("Could not save practice session message.", error);
       setNotice("Could not save your response. Please try again.");
     } finally {
+      setGeneratingReply(false);
       messageRequestInFlight.current = false;
     }
   };
@@ -357,6 +360,7 @@ export function WorkspaceShell() {
             elapsed={elapsed}
             code={code}
             messages={messages}
+            generatingReply={generatingReply}
             speech={speech}
             habit={habit}
             muted={muted}

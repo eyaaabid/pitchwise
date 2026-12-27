@@ -62,5 +62,9 @@ export const createdSessionMessageSchema = z.object({
   }),
 });
 
+export const createdSessionTurnSchema = z.object({
+  messages: z.array(sessionMessageSchema).length(2),
+});
+
 export type PracticeSession = z.infer<typeof practiceSessionSchema>;
 export type SessionMessage = z.infer<typeof sessionMessageSchema>;
