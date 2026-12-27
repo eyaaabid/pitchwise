@@ -12,11 +12,14 @@ import {
   createdPracticeSessionSchema,
   createdSessionTurnSchema,
   practiceSessionsResponseSchema,
+  savedSessionFeedbackResponseSchema,
+  sessionFeedbackResponseSchema,
   sessionMessagesResponseSchema,
   updatedPracticeSessionSchema,
 } from "@/features/workspace/schemas";
 import type {
   PracticeSession,
+  SessionFeedback,
   SessionMessage,
 } from "@/features/workspace/schemas";
 import type {
@@ -84,6 +87,11 @@ export function WorkspaceShell() {
   const [replaySession, setReplaySession] = useState<PracticeSession | null>(null);
   const [replayMessages, setReplayMessages] = useState<SessionMessage[]>([]);
   const [replayMessagesLoading, setReplayMessagesLoading] = useState(false);
+  const [replayFeedback, setReplayFeedback] = useState<SessionFeedback | null>(
+    null,
+  );
+  const [replayFeedbackLoading, setReplayFeedbackLoading] = useState(false);
+  const [replayFeedbackError, setReplayFeedbackError] = useState("");
   const [generatingReply, setGeneratingReply] = useState(false);
   const sessionRequestInFlight = useRef(false);
   const messageRequestInFlight = useRef(false);
@@ -184,6 +192,65 @@ export function WorkspaceShell() {
     }
   };
 
+  const loadSessionFeedback = async (session: PracticeSession) => {
+    setReplayFeedback(null);
+    setReplayFeedbackError("");
+    if (session.status !== "completed") {
+      setReplayFeedbackLoading(false);
+      return;
+    }
+
+    setReplayFeedbackLoading(true);
+    try {
+      const response = await fetch(
+        `/api/sessions/${session.id}/feedback`,
+      );
+      const payload: unknown = await response.json();
+      if (!response.ok) {
+        throw new Error(getApiError(payload, "Could not load session feedback."));
+      }
+
+      const parsed = sessionFeedbackResponseSchema.safeParse(payload);
+      if (!parsed.success) {
+        throw new Error("The session feedback response was invalid.");
+      }
+      if (parsed.data.feedback) {
+        setReplayFeedback(parsed.data.feedback);
+        return;
+      }
+
+      const generationResponse = await fetch(
+        `/api/sessions/${session.id}/feedback`,
+        { method: "POST" },
+      );
+      const generationPayload: unknown = await generationResponse.json();
+      if (!generationResponse.ok) {
+        throw new Error(
+          getApiError(
+            generationPayload,
+            "Could not generate session feedback.",
+          ),
+        );
+      }
+
+      const generated =
+        savedSessionFeedbackResponseSchema.safeParse(generationPayload);
+      if (!generated.success) {
+        throw new Error("The generated feedback response was invalid.");
+      }
+      setReplayFeedback(generated.data.feedback);
+    } catch (error) {
+      console.error("Could not load or generate session feedback.", error);
+      setReplayFeedbackError(
+        error instanceof Error
+          ? error.message
+          : "Could not load or generate session feedback.",
+      );
+    } finally {
+      setReplayFeedbackLoading(false);
+    }
+  };
+
   const startSession = async (nextScenario: ScenarioName) => {
     if (sessionRequestInFlight.current) return;
     sessionRequestInFlight.current = true;
@@ -245,6 +312,8 @@ export function WorkspaceShell() {
 
       setReplaySession(parsed.data.session);
       setReplayMessages([]);
+      setReplayFeedback(null);
+      setReplayFeedbackError("");
       setView("Replay");
       setSessionId(null);
       try {
@@ -254,7 +323,8 @@ export function WorkspaceShell() {
       } catch {
         setNotice("Session saved, but practice status could not be saved on this device.");
       }
-      await loadReplayMessages(parsed.data.session.id);
+      void loadReplayMessages(parsed.data.session.id);
+      void loadSessionFeedback(parsed.data.session);
     } catch (error) {
       console.error("Could not complete practice session.", error);
       setNotice("Could not save the practice session. Please try again.");
@@ -319,8 +389,12 @@ export function WorkspaceShell() {
     setScenario(nextSession.scenario);
     setReplaySession(nextSession);
     setReplayMessages([]);
+    setReplayFeedback(null);
     setView("Replay");
-    await loadReplayMessages(nextSession.id);
+    await Promise.all([
+      loadReplayMessages(nextSession.id),
+      loadSessionFeedback(nextSession),
+    ]);
   };
 
   const navigateToView = (nextView: WorkspaceView) => {
@@ -378,6 +452,12 @@ export function WorkspaceShell() {
             session={replaySession}
             messages={replayMessages}
             messagesLoading={replayMessagesLoading}
+            feedback={replayFeedback}
+            feedbackLoading={replayFeedbackLoading}
+            feedbackError={replayFeedbackError}
+            onRetryFeedback={() => {
+              if (replaySession) void loadSessionFeedback(replaySession);
+            }}
             playhead={playhead}
             playing={playing}
             onPlayheadChange={setPlayhead}

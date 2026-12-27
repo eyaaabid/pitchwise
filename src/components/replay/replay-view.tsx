@@ -10,6 +10,7 @@ import {
 import { formatClock, replayMoments, sessions } from "@/features/workspace/data";
 import type {
   PracticeSession,
+  SessionFeedback,
   SessionMessage,
 } from "@/features/workspace/schemas";
 import type { ScenarioName } from "@/features/workspace/types";
@@ -19,6 +20,10 @@ export function ReplayView({
   session,
   messages,
   messagesLoading,
+  feedback,
+  feedbackLoading,
+  feedbackError,
+  onRetryFeedback,
   playhead,
   playing,
   onPlayheadChange,
@@ -30,6 +35,10 @@ export function ReplayView({
   session: PracticeSession | null;
   messages: SessionMessage[];
   messagesLoading: boolean;
+  feedback: SessionFeedback | null;
+  feedbackLoading: boolean;
+  feedbackError: string;
+  onRetryFeedback: () => void;
   playhead: number;
   playing: boolean;
   onPlayheadChange: (time: number) => void;
@@ -89,41 +98,107 @@ export function ReplayView({
       </PageHeading>
 
       {session ? (
-        <section className={`${cardClass} p-6`}>
-          <h2 className="font-heading text-xl">Conversation transcript</h2>
-          {messagesLoading ? (
-            <p className="mt-5 text-sm text-[#666779]">
-              Loading your conversation...
-            </p>
-          ) : messages.length === 0 ? (
-            <p className="mt-5 text-sm text-[#666779]">
-              No messages were saved in this session.
-            </p>
-          ) : (
-            <ol className="mt-5 space-y-4">
-              {messages.map((message) => (
-                <li
-                  key={message.id}
-                  className={`rounded-xl p-4 text-sm leading-6 ${
-                    message.role === "interviewer"
-                      ? "bg-[#eeebff]"
-                      : "bg-[#f4f4fa]"
-                  }`}
+        <>
+          <section className={`${cardClass} p-6`}>
+            <h2 className="font-heading text-xl">Conversation transcript</h2>
+            {messagesLoading ? (
+              <p className="mt-5 text-sm text-[#666779]">
+                Loading your conversation...
+              </p>
+            ) : messages.length === 0 ? (
+              <p className="mt-5 text-sm text-[#666779]">
+                No messages were saved in this session.
+              </p>
+            ) : (
+              <ol className="mt-5 space-y-4">
+                {messages.map((message) => (
+                  <li
+                    key={message.id}
+                    className={`rounded-xl p-4 text-sm leading-6 ${
+                      message.role === "interviewer"
+                        ? "bg-[#eeebff]"
+                        : "bg-[#f4f4fa]"
+                    }`}
+                  >
+                    <div className="mb-1 flex items-center justify-between gap-3 text-xs font-semibold text-[#666779]">
+                      <span>
+                        {message.role === "interviewer" ? "INTERVIEWER" : "YOU"}
+                      </span>
+                      <time dateTime={message.created_at}>
+                        {new Date(message.created_at).toLocaleTimeString()}
+                      </time>
+                    </div>
+                    <p className="whitespace-pre-wrap">{message.content}</p>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+
+          <section className={`${cardClass} mt-5 p-6`}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-heading text-xl">AI session feedback</h2>
+                <p className="mt-1 text-sm text-[#666779]">
+                  Scores are based on your saved conversation.
+                </p>
+              </div>
+              {feedbackError && session.status === "completed" && (
+                <button
+                  className={secondaryButtonClass}
+                  onClick={onRetryFeedback}
+                  disabled={feedbackLoading}
                 >
-                  <div className="mb-1 flex items-center justify-between gap-3 text-xs font-semibold text-[#666779]">
-                    <span>
-                      {message.role === "interviewer" ? "INTERVIEWER" : "YOU"}
-                    </span>
-                    <time dateTime={message.created_at}>
-                      {new Date(message.created_at).toLocaleTimeString()}
-                    </time>
-                  </div>
-                  <p className="whitespace-pre-wrap">{message.content}</p>
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
+                  Try again
+                </button>
+              )}
+            </div>
+
+            {session.status !== "completed" ? (
+              <p className="mt-5 text-sm text-[#666779]">
+                Complete the session to generate feedback.
+              </p>
+            ) : feedbackLoading ? (
+              <p className="mt-5 text-sm text-[#666779]">
+                Reviewing your conversation...
+              </p>
+            ) : feedbackError ? (
+              <p role="alert" className="mt-5 text-sm text-[#a33c2f]">
+                {feedbackError}
+              </p>
+            ) : feedback ? (
+              <>
+                <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {[
+                    ["Clarity", feedback.clarity],
+                    ["Problem exploration", feedback.problem_exploration],
+                    ["Trade-off awareness", feedback.tradeoff_awareness],
+                    ["Active communication", feedback.active_communication],
+                  ].map(([label, score]) => (
+                    <div
+                      key={label}
+                      className="rounded-xl bg-[#f7f7fc] p-4"
+                    >
+                      <p className="text-sm text-[#666779]">{label}</p>
+                      <p className="mt-2 font-heading text-2xl text-[#6250e8]">
+                        {score}/5
+                      </p>
+                    </div>
+                  ))}
+                </div>
+                {feedback.notes && (
+                  <p className="mt-5 whitespace-pre-wrap text-sm leading-7 text-[#353449]">
+                    {feedback.notes}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="mt-5 text-sm text-[#666779]">
+                Feedback is not available for this session.
+              </p>
+            )}
+          </section>
+        </>
       ) : (
         <>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

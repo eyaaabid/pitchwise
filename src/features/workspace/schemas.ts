@@ -45,6 +45,29 @@ export const sessionMessagesResponseSchema = z.object({
   messages: z.array(sessionMessageSchema),
 });
 
+export const sessionFeedbackValuesSchema = z.object({
+  clarity: z.number().int().min(1).max(5),
+  problem_exploration: z.number().int().min(1).max(5),
+  tradeoff_awareness: z.number().int().min(1).max(5),
+  active_communication: z.number().int().min(1).max(5),
+  notes: z.string().trim().min(1).max(2000),
+});
+
+export const sessionFeedbackSchema = sessionFeedbackValuesSchema.extend({
+  session_id: z.uuid(),
+  notes: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+export const sessionFeedbackResponseSchema = z.object({
+  feedback: sessionFeedbackSchema.nullable(),
+});
+
+export const savedSessionFeedbackResponseSchema = z.object({
+  feedback: sessionFeedbackSchema,
+});
+
 export const updatedPracticeSessionSchema = z.object({
   session: practiceSessionSchema,
 });
@@ -68,3 +91,4 @@ export const createdSessionTurnSchema = z.object({
 
 export type PracticeSession = z.infer<typeof practiceSessionSchema>;
 export type SessionMessage = z.infer<typeof sessionMessageSchema>;
+export type SessionFeedback = z.infer<typeof sessionFeedbackSchema>;
